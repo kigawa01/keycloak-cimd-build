@@ -1,0 +1,61 @@
+name: Build custom Keycloak image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - release-26.8-cimd
+    paths:
+      - 'services/src/main/java/org/keycloak/services/clientregistration/oidc/DescriptionConverter.java'
+      - '.github/workflows/build-custom-image.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Set version
+        run: ./set-version.sh 26.8.3-cimd2
+
+      - name: Build Keycloak distribution
+        run: |
+          set -euo pipefail
+          MAVEN_ARGS="-B -nsu"
+          ./mvnw $MAVEN_ARGS install -Pdistribution -am -pl distribution/maven-plugins/licenses-processor
+          ./mvnw $MAVEN_ARGS install dependency:resolve dependency:resolve-plugins -V -e -DskipTests -DskipExamples -DexcludeGroupIds=org.keycloak -Dsilent=true -DcommitProtoLockChanges=true
+          ls -la quarkus/dist/target/keycloak*.tar.gz
+
+      - name: Build container image
+        run: |
+          set -euo pipefail
+          TARBALL=$(basename quarkus/dist/target/keycloak-*.tar.gz)
+          cp quarkus/dist/target/keycloak-*.tar.gz quarkus/container/
+          VERSION="${TARBALL#keycloak-}"
+          VERSION="${VERSION%.tar.gz}"
+          VERSION="${VERSION%-SNAPSHOT}"
+          echo "Building tag: $VERSION"
+          docker build --build-arg KEYCLOAK_DIST="$TARBALL" -t "harbor.kigawa.net/library/keycloak:$VERSION" quarkus/container
+          echo "TAG=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Login to Harbor
+        uses: docker/login-action@v3
+        with:
+          registry: harbor.kigawa.net
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+
+      - name: Push image
+        run: docker push "harbor.kigawa.net/library/keycloak:$TAG"
