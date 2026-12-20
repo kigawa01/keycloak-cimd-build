@@ -28,7 +28,7 @@ jobs:
           cache: maven
 
       - name: Set version
-        run: ./set-version.sh 26.8.3-cimd2
+        run: ./set-version.sh 26.8.3-cimd3
 
       - name: Build Keycloak distribution
         run: |

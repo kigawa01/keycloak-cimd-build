@@ -137,10 +137,9 @@ public class DescriptionConverter {
             if (oidcGrantTypes != null && oidcGrantTypes.contains(OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE)) {
                 throw new ClientRegistrationException("Token Exchange cannot be enabled in a public client");
             }
-            // Custom patch (kigawa-net): public-client MCP metadata (e.g. claude.ai) advertises
-            // the JWT bearer grant, which a public client can never use. Disable the grant
-            // instead of rejecting the whole registration (upstream throws here).
-            setOidcGrantEnabled(client, OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_ENABLED, false);
+            if (oidcGrantTypes != null && oidcGrantTypes.contains(OAuth2Constants.JWT_AUTHORIZATION_GRANT)) {
+                throw new ClientRegistrationException("JWT authorization grant cannot be enabled in a public client");
+            }
         } else {
             ClientAuthenticatorFactory clientAuthFactory;
             if (authMethod == null) {
